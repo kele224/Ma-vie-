@@ -3,27 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hypno-Gen Gratuit</title>
+    <title>Hypno-Gen</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-900 text-white font-sans min-h-screen p-5">
-    <div class="max-w-md mx-auto mt-10">
-        <h1 class="text-3xl font-serif text-center text-cyan-400 mb-8">Hypno-Générateur</h1>
+<body class="bg-slate-900 text-white font-sans min-h-screen p-4">
+    <div class="max-w-md mx-auto pt-6">
+        <h1 class="text-3xl font-serif text-center text-cyan-400 mb-8 font-bold">Hypno-Générateur</h1>
         
-        <div class="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-2xl">
-            <label class="block text-sm mb-2 opacity-80">Thème de la séance :</label>
-            <input type="text" id="topic" placeholder="Ex: Confiance, Sommeil, Tabac..." 
-                   class="w-full p-4 rounded-xl bg-slate-900 border border-slate-700 mb-5 outline-none focus:ring-2 focus:ring-cyan-500 text-white">
+        <div class="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-xl">
+            <input type="text" id="topic" placeholder="Thème : Sommeil, Confiance..." 
+                   class="w-full p-4 rounded-xl bg-slate-900 border border-slate-600 mb-4 text-white outline-none focus:border-cyan-500">
 
-            <button onclick="generer()" id="btn" class="w-full bg-cyan-600 hover:bg-cyan-500 p-4 rounded-xl font-bold transition">
+            <button onclick="generer()" id="btn" class="w-full bg-cyan-600 p-4 rounded-xl font-bold active:scale-95 transition-all">
                 Générer mon texte
             </button>
         </div>
 
-        <div id="resultat" class="mt-10 hidden">
-            <h2 class="text-cyan-400 mb-3 font-semibold text-center text-xl">Votre séance :</h2>
+        <div id="resultat" class="mt-8 hidden">
             <div id="output" class="bg-slate-800 p-6 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap border border-slate-700 italic text-slate-200 shadow-inner"></div>
-            <button onclick="copier()" class="w-full mt-4 bg-slate-700 p-2 rounded-lg text-xs text-white hover:bg-slate-600 transition">Copier le texte</button>
+            <button onclick="copier()" class="w-full mt-4 bg-slate-700 p-3 rounded-xl text-sm font-semibold text-white">Copier le texte</button>
         </div>
     </div>
 
@@ -36,74 +34,59 @@
 
             if(!topic) return alert("Veuillez entrer un thème");
 
-            // TA CLÉ EST DÉJÀ ICI :
             const MON_TOKEN = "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"; 
             
-            btn.innerText = "L'IA prépare la séance...";
+            btn.innerText = "Connexion à l'IA...";
             btn.disabled = true;
 
             try {
-                const response = await fetch("https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2", {
+                const response = await fetch("https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.3", {
+                    method: "POST",
                     headers: { 
-                        "Authorization": `Bearer ${MON_TOKEN}`,
+                        "Authorization": "Bearer " + MON_TOKEN,
                         "Content-Type": "application/json"
                     },
-                    method: "POST",
                     body: JSON.stringify({
-                        inputs: `<s>[INST] Tu es un expert en hypnose Ericksonienne. Rédige un script d'hypnose complet et relaxant en français sur le thème : ${topic}. Utilise des métaphores douces. Commence directement par l'induction. [/INST]`,
-                        parameters: { 
-                            max_new_tokens: 1000,
-                            return_full_text: false 
-                        }
+                        inputs: "[INST] Rédige un script d'hypnose Ericksonienne court et relaxant en français sur le thème : " + topic + ". Commence par l'induction. [/INST]",
+                        parameters: { max_new_tokens: 800 }
                     }),
                 });
 
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    if (errorData.error && errorData.error.includes("loading")) {
+                        btn.innerText = "L'IA s'allume (patientez)...";
+                        setTimeout(generer, 5000);
+                        return;
+                    }
+                    throw new Error("Erreur serveur");
+                }
+
                 const data = await response.json();
-
-                // Gestion du temps de chargement de l'IA gratuite
-                if (data.error && data.error.includes("loading")) {
-                    btn.innerText = "L'IA s'allume (encore 10 sec)...";
-                    setTimeout(generer, 5000); 
-                    return;
-                }
-
-                if (data.error) {
-                    alert("Erreur de l'IA : " + data.error);
-                    return;
-                }
+                let texte = Array.isArray(data) ? data[0].generated_text : data.generated_text;
                 
-                // On affiche le résultat
-                let texteFinal = "";
-                if (Array.isArray(data)) {
-                    texteFinal = data[0].generated_text;
-                } else {
-                    texteFinal = data.generated_text;
+                // Nettoyage pour ne garder que la réponse
+                if (texte.includes('[/INST]')) {
+                    texte = texte.split('[/INST]').pop();
                 }
 
-                // Nettoyage final du texte au cas où
-                if (texteFinal.includes('[/INST]')) {
-                    texteFinal = texteFinal.split('[/INST]').pop();
-                }
-
-                output.innerText = texteFinal.trim();
+                output.innerText = texte.trim();
                 resDiv.classList.remove('hidden');
-                
-                // Faire défiler vers le résultat
-                resDiv.scrollIntoView({ behavior: 'smooth' });
+                btn.innerText = "Générer mon texte";
 
             } catch (error) {
-                alert("Erreur de connexion : " + error.message);
+                alert("Erreur de connexion. \n\nAstuce : Essayez d'ouvrir le site dans Chrome et désactivez votre VPN ou bloqueur de pubs.");
+                console.error(error);
+                btn.innerText = "Réessayer";
             } finally {
-                btn.innerText = "Générer mon texte";
                 btn.disabled = false;
             }
         }
 
         function copier() {
             const texte = document.getElementById('output').innerText;
-            navigator.clipboard.writeText(texte).then(() => {
-                alert("Copié dans le presse-papier !");
-            });
+            navigator.clipboard.writeText(texte);
+            alert("Copié !");
         }
     </script>
 </body>
